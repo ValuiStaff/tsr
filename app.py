@@ -1,5 +1,5 @@
 # app.py — Technician Routing & Scheduling (Streamlit + Gurobi + Google Maps)
-# Version: robust geocoding with detailed reasons + persistent "Geocode results" tables
+# Version: robust geocoding with detailed reasons + secrets fallback for GMAPS key
 
 import io
 import json
@@ -338,7 +338,6 @@ def geocode_entities_inplace(api_key: str,
     def _try(addr: str):
         if not addr:
             return None, "Empty address"
-        # We bypass cache inside _try_all_gmaps_methods already (we call the core directly)
         coord, reason = _try_all_gmaps_methods(api_key, addr, gm=gm)
         return coord, reason
 
@@ -1115,6 +1114,9 @@ with st.sidebar:
     st.subheader("Google Maps")
     gmaps_api_key = st.text_input("API key", value="", type="password",
                                   help="Paste your Google Maps API key (Geocoding + Places; Directions & Distance Matrix optional).")
+    # --- Secrets fallback ---
+    if not gmaps_api_key:
+        gmaps_api_key = st.secrets.get("GMAPS_API_KEY", "")
     st.checkbox("Relax AU-only bias for suggestions", value=False, key="relax_bias")
 
     st.divider()
@@ -1122,7 +1124,7 @@ with st.sidebar:
     dbg_q = st.text_input("Test query (debug)", "")
     if st.button("Run debug"):
         if not gmaps_api_key:
-            st.error("Paste your API key above.")
+            st.error("Paste your API key above or set GMAPS_API_KEY in secrets.")
         else:
             try:
                 gm = gmaps_client(gmaps_api_key)
@@ -1175,7 +1177,7 @@ with tab_scn:
     up = st.file_uploader("Upload .xlsx", type=["xlsx", "xls"])
     if up:
         if not gmaps_api_key:
-            st.error("Paste your Google Maps API key in the sidebar, then re-upload.")
+            st.error("Provide your Google Maps API key (sidebar or secrets), then re-upload.")
         else:
             try:
                 techs, customers, dft_raw, dfc_raw = load_excel(up, gmaps_api_key)
