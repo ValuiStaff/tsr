@@ -1,5 +1,5 @@
 # app.py — Technician Routing & Scheduling (Streamlit + Gurobi + Google Maps)
-# Version: robust geocoding with detailed reasons + secrets fallback for GMAPS key
+# Version: robust geocoding + secrets fallback + fixed time-window lateness logic
 
 import io
 import json
@@ -933,18 +933,27 @@ def build_itineraries(techs_solved, customers, used_mats, earliest_anchor, retur
             start_dt = stp["start"]
             finish_dt = stp["finish"]
 
+            # --------- FIXED WINDOW LOGIC (arrival-based) ----------
+            # Early wait only if arrival is BEFORE window start
             early_wait = 0.0
-            late_min = 0.0
-            on_time = True
             if start_dt < win_start:
                 early_wait = round((win_start - start_dt).total_seconds()/60.0, 1)
-            if start_dt > win_start:
-                late_min = max(late_min, round((start_dt - win_start).total_seconds()/60.0, 1))
+
+            # Late only if arrival is AFTER the window END
+            late_start = 0.0
+            if start_dt > win_end:
+                late_start = round((start_dt - win_end).total_seconds()/60.0, 1)
+
+            # Optional stricter rule: also mark late when FINISH exceeds window end
+            late_finish = 0.0
             if finish_dt > win_end:
-                late_min = max(late_min, round((finish_dt - win_end).total_seconds()/60.0, 1))
-            if late_min > 0:
-                on_time = False
-            total_early += early_wait
+                late_finish = round((finish_dt - win_end).total_seconds()/60.0, 1)
+
+            # Choose rule: (keep stricter — counts late if arrival OR finish past end)
+            late_min = max(late_start, late_finish)
+
+            on_time = (late_min == 0.0)
+            # -------------------------------------------------------
 
             row = {
                 "Technician": t.name,
@@ -1505,4 +1514,4 @@ with tab_solve:
         else:
             st.info("Solve first to render routes on Google Maps.")
 
-st.caption("Solver travel uses three matrices: depot→customer (t_s_i), customer→customer (t_i_j), customer→depot (t_i_e). They’re used directly in constraints and the objective, not merged.")
+st.caption("Time-window fix: arrival within [start, end] is on-time. 'Late' only when arrival or finish is after window end.")
